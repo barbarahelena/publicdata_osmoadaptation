@@ -5,7 +5,7 @@
 # accessions per set. Tune the thresholds at the top and rerun; the flow table is
 # what goes in the supplement.
 #
-#   Rscript select_cmd_samples.R [outdir]
+#   Rscript scripts/prepare/select_cmd_samples.R [outdir]
 
 suppressPackageStartupMessages({
   library(curatedMetagenomicData)
