@@ -3,7 +3,7 @@
 #
 # Settings (as in the trials): fastp, read counts, all runs of a sample merged
 # (--perform_runmerging), subsampled to 10M reads (pairs) per sample, no host removal.
-# Reference database: osmo_refdb v10; OSMO_DB=/path/to/release scripts/batch.sh ... for another.
+# Reference database: osmo_refdb v11; OSMO_DB=/path/to/release scripts/batch.sh ... for another.
 #
 # Steps:
 #   1. writes the samplesheet from the files actually downloaded (osmoflow_samplesheet.R:
@@ -14,11 +14,13 @@
 #      $WORK_ROOT/osmoflow_<batch>_work (~1-1.5 TB; removed by the clean stage)
 #
 # Always runs with -resume: resubmitting after a failure reuses the finished tasks.
-# Expected per batch of ~280 samples: ~1-1.5 h, ~1,250 SBU.
+# Expected per batch of ~280 samples: ~1-1.5 h, ~1,250 SBU (limit 12 h for the head job).
+# Before a maintenance window, cap each task at 1 h so they can still start:
+#   scripts/batch.sh submit ... -- -c /gpfs/work4/0/prjs1784/publicdata_osmoadaptation/scripts/pipeline/short_tasks.config
 #SBATCH -p rome
 #SBATCH -c 1
 #SBATCH --mem 8G
-#SBATCH -t 24:00:00
+#SBATCH -t 12:00:00
 set -euo pipefail
 source "${PROJECT_DIR:-/gpfs/work4/0/prjs1784/publicdata_osmoadaptation}/scripts/config.sh"
 

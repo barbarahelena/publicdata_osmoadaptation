@@ -12,7 +12,7 @@
 #SBATCH -p staging
 #SBATCH -c 1
 #SBATCH --mem 2G
-#SBATCH -t 12:00:00
+#SBATCH -t 04:00:00
 set -uo pipefail
 source "${PROJECT_DIR:-/gpfs/work4/0/prjs1784/publicdata_osmoadaptation}/scripts/config.sh"
 

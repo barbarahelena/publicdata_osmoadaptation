@@ -159,7 +159,7 @@ cmd_rm_work() {
     fi
     dirs+=("$d"); q+=" $(printf '%q' "$d")"
   done
-  sbatch --parsable -p "$IO_PARTITION" -c 1 --mem 2G -t 12:00:00 -J rm_work \
+  sbatch --parsable -p "$IO_PARTITION" -c 1 --mem 2G -t 04:00:00 -J rm_work \
     -o "$LOG_DIR/%x.%j.out" --wrap "set -e; for d in$q; do
       echo \"removing \$d  \$(date '+%T')\"; rm -rf --one-file-system -- \"\$d\"
       printf '%s\t-\trm-work\t%s\t%s\n' \"\$(date '+%F %T')\" \"\$SLURM_JOB_ID\" \"\$d\" >> $(printf '%q' "$LOG_DIR/batches.tsv")

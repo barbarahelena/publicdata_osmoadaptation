@@ -9,6 +9,8 @@
 #      samplesheet.csv was written (so it ran on that samplesheet)
 #   2. every sample in samplesheet.csv, and no other, is a column of every merged
 #      profile table (out/profile/profile_*.tsv) and appears in profile_read_sources.tsv
+#      (required: profile_unit_{raw_count,rpm}.tsv; the gene-level profile_<column>.tsv
+#      are checked when present: osmoflow writes them only with --profile_gene_matrices)
 #   3. every sample has a non-empty <sample>.gene_counts.tsv and <sample>.unit_counts.tsv
 #   4. every sample has a 'final' read count in out/readcounts/readcounts.csv
 #   5. out/pipeline_info/osmoflow_software_versions.yml exists, and out/ holds no
@@ -62,7 +64,7 @@ fi
 
 # 2. merged profile tables
 tables=("$O"/profile/profile_*.tsv)
-for req in profile_rpm.tsv profile_unit_rpm.tsv profile_read_sources.tsv; do
+for req in profile_unit_raw_count.tsv profile_unit_rpm.tsv profile_read_sources.tsv; do
   [ -s "$O/profile/$req" ] || fail "missing $O/profile/$req"
 done
 for f in "${tables[@]}"; do

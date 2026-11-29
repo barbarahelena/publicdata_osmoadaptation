@@ -12,7 +12,7 @@ WORK_ROOT=/scratch-shared/bverhaar              # nextflow work dirs: osmoflow_b
 RSCRIPT=$PROJECT_DIR/.pixi/envs/default/bin/Rscript
 
 OSMOFLOW=/gpfs/work4/0/prjs1784/pipelines/osmoflow/main.nf
-: "${OSMO_DB:=/gpfs/work4/0/prjs1784/data/osmo_refdb/releases/v10}"
+: "${OSMO_DB:=/gpfs/work4/0/prjs1784/data/osmo_refdb/releases/v11}"
 NXF_CONDA_ENV=nextflow
 export NXF_VER=26.10.0                          # osmoflow needs >= 26.10.0; the env's launcher is 25.10.3
 export NXF_SINGULARITY_CACHEDIR=$WORK_ROOT/sif
