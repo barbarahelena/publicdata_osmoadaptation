@@ -3,7 +3,7 @@
 # into download batches of about BATCH_BYTES, and write a manifest, accession
 # list and download script per batch.
 #
-#   Rscript ena_batches.R [outdir]      (outdir from select_download_set.R)
+#   Rscript scripts/prepare/ena_batches.R [outdir]   (outdir from select_download_set.R)
 #
 # Batching: samples are ordered so that every income group is spread evenly over
 # the whole order, then cut into equal-sized batches. Each batch is therefore a
@@ -116,7 +116,7 @@ files <- files %>% inner_join(batch_of, by = "sample_id")
 
 # ---- write per batch -------------------------------------------------------
 template <- file.path(dirname(sub("^--file=", "",
-  grep("^--file=", commandArgs(FALSE), value = TRUE)[1])), "download_batch.sh")
+  grep("^--file=", commandArgs(FALSE), value = TRUE)[1])), "..", "pipeline", "download_batch.sh")
 
 for (b in seq_len(n_batches)) {
   dir <- file.path(OUT, sprintf("batch_%02d", b))
@@ -130,7 +130,7 @@ for (b in seq_len(n_batches)) {
   if (file.exists(template)) {
     file.copy(template, file.path(dir, "download.sh"), overwrite = TRUE)
     Sys.chmod(file.path(dir, "download.sh"), "755")
-  } else warning("download_batch.sh not found next to this script: ", template)
+  } else warning("download_batch.sh not found in scripts/pipeline/: ", template)
 }
 
 summ <- samples %>%
@@ -148,4 +148,4 @@ write_tsv(samples %>% select(sample_id, subject_id, study_name, country, income,
 cat("\n== batches ==\n"); print(as.data.frame(summ), row.names = FALSE)
 cat(sprintf("\ntotal %.2f TB in %d batches of ~%.2f TB, %d samples, %d files\n",
             total / 1e12, n_batches, target / 1e12, nrow(samples), nrow(files)))
-cat("Download a batch with:  ", file.path(OUT, "batch_01/download.sh"), " [target_dir] [parallel_jobs]\n")
+cat("Next: scripts/batch.sh submit all   (download, osmoflow, check, cleanup per batch)\n")

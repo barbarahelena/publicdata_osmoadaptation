@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # Download one batch of FASTQ files from ENA, resumable and checksum-verified.
 # ena_batches.R copies this file into every batch_NN/ directory as download.sh,
-# next to that batch's manifest.tsv.
+# next to that batch's manifest.tsv. The pipeline (pipeline/download.sbatch) runs this
+# copy in scripts/pipeline/ instead, with BATCH_DIR pointing at the batch.
 #
 #   ./download.sh [target_dir] [parallel_jobs]
+#   BATCH_DIR=results/cmd_download/batch_03 scripts/pipeline/download_batch.sh [target_dir] [parallel_jobs]
 #
-#   target_dir     where the FASTQ files go (default: ./fastq next to this script)
+#   BATCH_DIR      directory with manifest.tsv (default: the directory of this script)
+#   target_dir     where the FASTQ files go (default: BATCH_DIR/fastq)
 #   parallel_jobs  simultaneous downloads (default 4; ENA throttles above ~8)
 #
 # Safe to rerun: finished files (size and md5 verified) are skipped, partial files
@@ -16,7 +19,7 @@
 
 set -u
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HERE="$(cd "${BATCH_DIR:-$(dirname "${BASH_SOURCE[0]}")}" && pwd)" || exit 2
 MANIFEST="$HERE/manifest.tsv"
 OUT="${1:-$HERE/fastq}"
 JOBS="${2:-4}"
