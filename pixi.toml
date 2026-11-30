@@ -11,7 +11,15 @@ select-samples = { cmd = "Rscript scripts/prepare/select_cmd_samples.R"}
 select-download = { cmd = "Rscript scripts/prepare/select_download_set.R"}
 ena-batches = { cmd = "Rscript scripts/prepare/ena_batches.R results/cmd_download", depends-on = ["select-download"] }
 
+# osmogenes vs host covariates, on whatever batches are in data/results_profiling
+covariates = { cmd = "Rscript scripts/analysis/osmo_covariates.R" }
+covariates-plots = { cmd = "Rscript scripts/analysis/osmo_covariates_plots.R", depends-on = ["covariates"] }
+sodium = { cmd = "Rscript scripts/analysis/osmo_sodium.R", depends-on = ["covariates"] }
+
 [dependencies]
 r-biocmanager = ">=1.30.27,<2"
 r-base = ">=4.5.3,<4.6"
 r-tidyverse = ">=2.0.0,<3"
+r-ggthemes = ">=7.0.0,<8"
+r-maps = ">=3.4.3,<4"
+r-ggrepel = ">=0.9.8,<0.10"
