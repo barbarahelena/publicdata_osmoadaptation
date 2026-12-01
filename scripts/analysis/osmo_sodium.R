@@ -4,7 +4,7 @@
 #
 # Input:  results/osmo_covariates/samples.tsv, nacl_gene_sets.tsv, spearman.tsv  (osmo_covariates.R)
 #         results/cmd_download/samples_selected.tsv  (cMD 'location' for YeZ_2018)
-#         data/sodium_intake_2019_15countries.csv     (WHO 2023 report, IHME 2019 estimates)
+#         data/sodium_intake_country.csv              (24-h urine where available, else IHME 2019)
 #         data/sodium_china_provinces.csv             (provincial 24-h urinary sodium)
 #         data/china_study_province.csv               (province of each Chinese study)
 # Output: results/osmo_covariates/
@@ -21,17 +21,20 @@
 #   adjusted   mean residual of the standardised outcome after age, BMI, sex, read length
 #              and depth, fitted on all samples (income is not adjusted for)
 #
-# China. The IHME 2019 value for China (6954 mg/day) is far above 24-h urine measurements
-# in China, so China's country value is replaced with the pooled 24-h urinary sodium of
-# Chinese adults from Tan et al. 2019 (JAHA, doi:10.1161/JAHA.119.012923): 189.07 mmol/day
-# (95% CI 182.14-195.99). The IHME value is kept as sodium_ihme. Urine misses non-urinary
-# losses, so this is if anything an underestimate. As a sensitivity analysis China also
-# gets a location-matched value: the mean provincial sodium over its profiled samples.
+# Country sodium (data/sodium_intake_country.csv), one rule for every country, set before
+# the values were looked at: a national estimate of adult 24-h urinary sodium (a nationally
+# representative survey, or a pooled national estimate of 24-h urine studies) with
+# fieldwork from 2010 onwards, as the arithmetic mean (mmol x 23 = mg), not corrected for
+# non-urinary losses; the most recent if several. Spot urine, dietary methods, and
+# regional or single-town studies do not count. Countries without one keep the IHME 2019
+# estimate (WHO 2023 report, Annex 1). The table gives the source per country and why;
+# the IHME value of every country is kept as sodium_ihme. As a sensitivity analysis China
+# also gets a location-matched value: the mean provincial sodium over its profiled samples.
 #
-# Country subsets: all; China location-matched; countries with >= MIN_N
-# samples; high-income countries only. Province subsets: all provinces with a value;
-# provinces with >= MIN_N samples. In China a province is mostly one study, so province
-# and study (and read length) cannot be separated.
+# Country subsets: all; IHME for all countries; China location-matched; countries with
+# >= MIN_N samples; high-income countries only. Province subsets: all provinces with a
+# value; provinces with >= MIN_N samples. In China a province is mostly one study, so
+# province and study (and read length) cannot be separated.
 #
 #   Rscript scripts/analysis/osmo_sodium.R [results/osmo_covariates]
 
@@ -50,7 +53,6 @@ META <- "results/cmd_download/samples_selected.tsv"
 FIG  <- file.path(DIR, "figures")
 MIN_N <- 5
 MMOL_NA <- 23  # mg sodium per mmol
-CHINA_URINE <- c(sodium = 189.07, lo = 182.14, hi = 195.99) * MMOL_NA   # Tan et al. 2019, adults
 # cMD 'location' spellings -> province
 LOCATION_PROVINCE <- c(Zejiang = "Zhejiang", Xian = "Shaanxi", Lintong = "Shaanxi",
                        Hanzhong = "Shaanxi", Neimenggu = "Inner Mongolia")
@@ -75,13 +77,14 @@ if (nrow(unmapped)) stop("Chinese studies without a province: ", paste(unmapped$
 
 # ---- country sodium ----------------------------------------------------------------
 china_local <- with(filter(d, country == "CHN", !is.na(province_sodium)), mean(province_sodium))
-sodium <- read_csv("data/sodium_intake_2019_15countries.csv", show_col_types = FALSE) %>%
-  transmute(country = country_code, sodium_ihme = sodium_mg_d_2019,
-            sodium = sodium_ihme, sodium_lo = lower, sodium_hi = upper) %>%
-  mutate(sodium    = ifelse(country == "CHN", CHINA_URINE[["sodium"]], sodium),
-         sodium_lo = ifelse(country == "CHN", CHINA_URINE[["lo"]], sodium_lo),
-         sodium_hi = ifelse(country == "CHN", CHINA_URINE[["hi"]], sodium_hi),
-         sodium_china_local = ifelse(country == "CHN", china_local, sodium))
+sodium <- read_csv("data/sodium_intake_country.csv", show_col_types = FALSE) %>%
+  transmute(country = country_code, sodium = sodium_mg_d, sodium_lo = lower, sodium_hi = upper,
+            sodium_source = value_source, sodium_ihme = ihme_mg_d) %>%
+  mutate(sodium_china_local = ifelse(country == "CHN", china_local, sodium))
+stopifnot(!anyDuplicated(sodium$country), sodium$sodium_source %in% c("24-h urine", "IHME"))
+URINE_COUNTRIES <- sort(sodium$country[sodium$sodium_source == "24-h urine"])
+SODIUM_SRC <- sprintf("Sodium: national 24-h urinary sodium for %s; IHME 2019 estimates for the other countries.",
+                      paste(URINE_COUNTRIES, collapse = ", "))
 miss <- setdiff(unique(d$country), sodium$country)
 if (length(miss)) stop("no sodium value for: ", paste(miss, collapse = ", "))
 
@@ -113,6 +116,7 @@ write_tsv(province_vals, file.path(DIR, "sodium_province.tsv"))
 # each subset: which table, which rows, which sodium column
 subsets <- list(
   "All countries"             = list(country_vals, function(x) TRUE, "sodium"),
+  "IHME for all countries"    = list(country_vals, function(x) TRUE, "sodium_ihme"),
   "China location-matched"    = list(country_vals, function(x) TRUE, "sodium_china_local"),
   "Countries with n >= 5"     = list(country_vals, function(x) x$n >= MIN_N, "sodium"),
   "High income only"          = list(country_vals, function(x) x$income == "High", "sodium"),
@@ -137,7 +141,7 @@ theme_set(theme_Publication())
 INC <- c("High", "Upper-middle", "Lower-middle", "Low")
 INC_COL <- c(High = "#fcd39f", `Upper-middle` = "#f4a259", `Lower-middle` = "#d9480f", Low = "#7a1f05")
 save <- function(p, name, w, h) ggsave(file.path(FIG, paste0(name, ".pdf")), p, width = w, height = h, bg = "white")
-set_lab <- c(nacl_up = "Higher-NaCl set", nacl_down = "Lower-NaCl set", nacl_ratio = "log2 higher / lower")
+set_lab <- c(nacl_up = "Osmotolerant set", nacl_down = "Osmosensitive set", nacl_ratio = "log2 osmotolerant / osmosensitive")
 # Spearman text for inside each panel (adjusted values), one line per subset
 rho_text <- function(subs) {
   sp %>% filter(outcome %in% names(set_lab), value == "adjusted", subset %in% subs) %>%
@@ -171,11 +175,34 @@ p <- ggplot(cv, aes(sodium, adjusted)) +
   facet_wrap(~ outcome, scales = "free_y") +
   labs(x = "Sodium intake (mg/day, 95% interval)", y = "Country mean (SD, adjusted)",
        title = "NaCl-model gene sets vs country sodium intake",
-       caption = paste("One point per country. Sodium: IHME 2019 estimates; China: pooled 24-h urine of adults",
-                       sprintf("(Tan et al. 2019) instead of IHME's %d mg/day.", round(sodium$sodium_ihme[sodium$country == "CHN"])),
+       caption = paste("One point per country.", SODIUM_SRC,
                        "\nAdjusted for age, BMI, sex, read length and depth (not income). Spearman across countries.")) +
   guides(fill = guide_legend(override.aes = list(size = 4)))
 save(p, "sodium_sets", 13, 5.5)
+
+# the ratio panel on its own
+cr <- filter(cv, outcome == set_lab[["nacl_ratio"]])
+p <- ggplot(cr, aes(sodium, adjusted)) +
+  geom_hline(yintercept = 0, colour = "grey70") +
+  geom_errorbar(aes(xmin = sodium_lo, xmax = sodium_hi), width = 0, colour = "grey70", orientation = "y") +
+  geom_point(aes(size = n, fill = income), shape = 21, colour = "black", stroke = 0.4) +
+  geom_text_repel(aes(label = country), size = 3, min.segment.length = 0.2, segment.colour = "grey60",
+                  max.overlaps = Inf, seed = 1) +
+  geom_text(data = filter(rho_text("All countries"), outcome == set_lab[["nacl_ratio"]]),
+            aes(label = label), x = -Inf, y = Inf, hjust = 0, vjust = 1.4, size = 3.5, inherit.aes = FALSE) +
+  scale_fill_manual(values = INC_COL, name = NULL, drop = FALSE) +
+  scale_size_area(max_size = 7, name = "Samples") +
+  scale_y_continuous(expand = expansion(mult = c(0.06, 0.15))) +
+  labs(x = "Sodium intake (mg/day)",
+       y = "log2 ratio osmotolerant / osmosensitive genes\n(country mean, SD, adjusted)",
+       caption = paste("One point per country; horizontal bars: 95% interval of sodium intake.",
+                       sprintf("\nSodium: national 24-h urine for %s; IHME 2019 otherwise.",
+                               paste(URINE_COUNTRIES, collapse = ", ")),
+                       "\nAdjusted for age, BMI, sex, read length and depth.")) +
+  guides(fill = guide_legend(override.aes = list(size = 4), order = 1),
+         size = guide_legend(order = 2)) +
+  theme(legend.box = "vertical", plot.caption = element_text(size = 8, colour = "grey30"))
+save(p, "sodium_ratio", 6.5, 6)
 
 # Chinese provinces
 pv <- province_vals %>% filter(outcome %in% names(set_lab), !is.na(sodium)) %>%
@@ -205,13 +232,13 @@ grp <- function(u) {
   s <- sets %>% filter(unit == u)
   if (!nrow(s) || u %in% c("osmo_sum", "nacl_up", "nacl_down", "nacl_ratio", "nacl_up_all", "nacl_down_all"))
     return("Sums")
-  ifelse(s$direction == "higher NaCl", "Higher NaCl", "Lower NaCl")
+  ifelse(s$direction == "osmotolerant", "Osmotolerant", "Osmosensitive")
 }
-pretty <- c(osmo_sum = "All genes", nacl_up = "Higher-NaCl set", nacl_down = "Lower-NaCl set",
-            nacl_ratio = "log2 higher / lower", nacl_up_all = "Higher, all genes", nacl_down_all = "Lower, all genes")
+pretty <- c(osmo_sum = "All genes", nacl_up = "Osmotolerant set", nacl_down = "Osmosensitive set",
+            nacl_ratio = "log2 osmotolerant / osmosensitive", nacl_up_all = "Osmotolerant, all genes", nacl_down_all = "Osmosensitive, all genes")
 sodium_heatmap <- function(val, name) {
   hm <- sp %>% filter(value == val) %>%
-    mutate(group = factor(map_chr(outcome, grp), c("Sums", "Higher NaCl", "Lower NaCl")),
+    mutate(group = factor(map_chr(outcome, grp), c("Sums", "Osmotolerant", "Osmosensitive")),
            rank = match(outcome, c(names(pretty), sets$unit)),
            outcome = reorder(outcome, -rank),
            subset_lab = paste0(subset, "\n(", n_units, ")"),
@@ -228,8 +255,11 @@ sodium_heatmap <- function(val, name) {
     labs(x = NULL, y = NULL, title = sprintf("Sodium intake vs %s country and province means", val),
          caption = paste("Spearman across countries or Chinese provinces (number in brackets).",
                          "Values shown where FDR q < 0.05 within a subset.",
-                         "\nChina's country value: 24-h urine (Tan et al. 2019); location-matched: mean provincial value",
-                         "of its samples. Genes ordered by NaCl-model importance.")) +
+                         sprintf("\nCountry sodium: national 24-h urine for %s, IHME 2019 otherwise;",
+                                 paste(URINE_COUNTRIES, collapse = ", ")),
+                         "'IHME for all countries' uses IHME throughout.",
+                         "\nChina location-matched: mean provincial value of its samples.",
+                         "Genes ordered by NaCl-model importance.")) +
     theme(panel.grid = element_blank(), panel.grid.major = element_blank(),
           strip.placement = "outside", strip.text.y.left = element_text(angle = 0, size = 8.5),
           axis.text.x = element_text(angle = 30, hjust = 1, size = 10))
@@ -237,8 +267,10 @@ sodium_heatmap <- function(val, name) {
 }
 sodium_heatmap("adjusted", "sodium_heatmap")
 
-cat(sprintf("China: IHME %d mg/day replaced by 24-h urine %d mg/day; location-matched %d mg/day\n",
-            round(sodium$sodium_ihme[sodium$country == "CHN"]), round(CHINA_URINE[["sodium"]]), round(china_local)))
+cat("24-h urine instead of IHME:\n")
+print(as.data.frame(sodium %>% filter(sodium_source == "24-h urine") %>%
+                      select(country, sodium, sodium_ihme)), row.names = FALSE)
+cat(sprintf("China location-matched: %d mg/day\n", round(china_local)))
 cat("countries:", n_distinct(country_vals$country), " provinces with a value:",
     n_distinct(province_vals$province[!is.na(province_vals$sodium)]), "\n")
 print(sp %>% filter(outcome %in% names(set_lab), value != "median") %>%

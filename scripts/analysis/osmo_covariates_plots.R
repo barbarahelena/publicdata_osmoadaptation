@@ -6,8 +6,8 @@
 #   heatmap_adjusted      standardised beta from the joint linear model
 #   forest_income         adjusted income-group effects (vs high), with leave-one-study-out fits
 #   box_income            log10 RPM per gene by income group
-#   nacl_sets_income      higher-NaCl sum, lower-NaCl sum and their ratio by income group
-#   nacl_up_vs_down       higher- against lower-NaCl sum per sample
+#   nacl_sets_income      osmotolerant sum, osmosensitive sum and their ratio by income group
+#   nacl_up_vs_down       osmotolerant against osmosensitive sum per sample
 #   scatter_age_bmi       the NaCl sums vs age and BMI, by sex
 #   box_sex               the NaCl sums by sex
 #   study_medians         per-study median ratio, by income group
@@ -75,16 +75,16 @@ pick <- function(dir) sets %>% filter(direction == dir, unit %in% modelled) %>% 
 in_set <- function(s) sets %>% filter(main_set == s, unit %in% modelled) %>% arrange(rank) %>% pull(unit)
 groups <- list(
   "Sums"        = SUMS,
-  "Higher NaCl" = pick("higher NaCl"),
-  "Lower NaCl"  = pick("lower NaCl"))
-ORDER_TXT <- sprintf(paste("Genes ordered by NaCl-model importance; the higher- and lower-NaCl sets are",
+  "Osmotolerant" = pick("osmotolerant"),
+  "Osmosensitive" = pick("osmosensitive"))
+ORDER_TXT <- sprintf(paste("Genes ordered by NaCl-model importance; the osmotolerant and osmosensitive sets are\n",
                            "the top-15 features (%s; %s)."),
                      paste(in_set("nacl_up"), collapse = ", "), paste(in_set("nacl_down"), collapse = ", "))
 gene_group <- tibble(outcome = unlist(groups),
                      group = factor(rep(names(groups), lengths(groups)), names(groups)))
-pretty_outcome <- c(osmo_sum = "All genes", nacl_up = "Higher-NaCl set", nacl_down = "Lower-NaCl set",
-                    nacl_ratio = "log2 higher / lower", nacl_up_all = "Higher, all genes",
-                    nacl_down_all = "Lower, all genes")
+pretty_outcome <- c(osmo_sum = "All genes", nacl_up = "Osmotolerant set", nacl_down = "Osmosensitive set",
+                    nacl_ratio = "log2 osmotolerant / osmosensitive", nacl_up_all = "Osmotolerant, all genes",
+                    nacl_down_all = "Osmosensitive, all genes")
 lab_outcome <- function(x) ifelse(x %in% names(pretty_outcome), pretty_outcome[x], x)
 order_outcomes <- function(df) {
   df %>% inner_join(gene_group, by = "outcome") %>%
@@ -93,8 +93,15 @@ order_outcomes <- function(df) {
 INC <- c("High", "Upper-middle", "Lower-middle", "Low")
 INC_COL <- c(High = "#fcd39f", `Upper-middle` = "#f4a259", `Lower-middle` = "#d9480f", Low = "#7a1f05")
 contrast_levels <- paste(INC[-1], "vs high")
-covar_levels <- c("Age", "BMI", "Male sex", "Lower income (rank)", contrast_levels,
+covar_levels <- c("Age", "BMI", "Male sex", "Lower income (rank)", contrast_levels, "Shannon",
                   "Read length", "Sequencing depth")
+n_shannon <- sum(!is.na(d$shannon))
+all_shannon <- n_shannon == nrow(d)
+SHANNON_TXT <- if (all_shannon) "Shannon: MetaPhlAn SGB level." else
+  sprintf("Shannon: %d of %d samples (with a MetaPhlAn profile).", n_shannon, nrow(d))
+SHANNON_ADJ_TXT <- if (all_shannon) "Shannon: same model + Shannon (its own beta only; other columns from the model without it)." else
+  sprintf("Shannon: same model + Shannon, fitted on the %d of %d samples with a MetaPhlAn profile; other columns: all samples.",
+          n_shannon, nrow(d))
 d <- d %>% mutate(income = factor(income, INC))
 n_inc <- table(d$income)
 inc_axis <- setNames(sprintf("%s\n(n=%d)", INC, n_inc[INC]), INC)
@@ -127,12 +134,13 @@ heatmap <- function(df, title, fill_lab, lim, caption) {
 }
 p <- heatmap(sp %>% mutate(v = rho, raw = rho), "Unadjusted Spearman correlations", "rho", 0.6,
              paste("Values shown where FDR q < 0.05 (Benjamini-Hochberg over the whole grid). Male sex coded 0/1.\n",
-                   ORDER_TXT))
+                   SHANNON_TXT, "\n", ORDER_TXT))
 save(p, "heatmap_spearman", 9, 8)
 
 p <- heatmap(adj %>% mutate(v = beta, raw = beta), "Adjusted associations (one linear model per outcome)",
              "beta (SD)", 1.5,
              paste0("Outcome: standardised log10 RPM. ", MODEL_TXT, "; income groups vs high income.",
+                    "\n", SHANNON_ADJ_TXT,
                     "\nValues shown where FDR q < 0.05. Colour capped at |beta| = 1.5.\n", ORDER_TXT))
 save(p, "heatmap_adjusted", 9.5, 8)
 
@@ -183,8 +191,8 @@ p <- ggplot(long, aes(income, log_rpm)) +
 save(p, "box_income", 12, 8.5)
 
 # ---- the NaCl sets by income ------------------------------------------------
-set_lab <- c(nacl_up = "Higher-NaCl set, log10 RPM", nacl_down = "Lower-NaCl set, log10 RPM",
-             nacl_ratio = "log2 higher / lower")
+set_lab <- c(nacl_up = "Osmotolerant set, log10 RPM", nacl_down = "Osmosensitive set, log10 RPM",
+             nacl_ratio = "log2 osmotolerant / osmosensitive")
 pops <- d %>%
   mutate(nacl_up = log10(nacl_up), nacl_down = log10(nacl_down)) %>%
   pivot_longer(c(nacl_up, nacl_down, nacl_ratio), names_to = "set", values_to = "y") %>%
@@ -204,8 +212,8 @@ p <- ggplot(pops, aes(income, y)) +
   facet_wrap(~ set, scales = "free_y") +
   labs(x = NULL, y = NULL, title = "NaCl-model gene sets by country income group",
        caption = paste("Numbers: adjusted difference from high income (SD), * FDR q < 0.05.", MODEL_TXT, "\n",
-                       "Higher-NaCl set:", paste(in_set("nacl_up"), collapse = ", "), "(+ rare ectA, mrpB, ectC).",
-                       "Lower-NaCl set:", paste(in_set("nacl_down"), collapse = ", "))) +
+                       "Osmotolerant set:", paste(in_set("nacl_up"), collapse = ", "), "(+ rare ectA, mrpB, ectC).",
+                       "Osmosensitive set:", paste(in_set("nacl_down"), collapse = ", "))) +
   theme(axis.text.x = element_text(size = 9))
 save(p, "nacl_sets_income", 12, 5)
 
@@ -214,8 +222,8 @@ p <- ggplot(d %>% arrange(income), aes(log10(nacl_down), log10(nacl_up))) +
   geom_point(aes(colour = income), size = 1.2, alpha = 0.75) +
   scale_colour_manual(values = INC_COL, name = NULL) +
   coord_equal() +
-  labs(x = "Lower-NaCl set (log10 RPM)", y = "Higher-NaCl set (log10 RPM)",
-       title = "Higher- against lower-NaCl genes per sample", caption = "Dashed line: equal RPM.") +
+  labs(x = "Osmosensitive set (log10 RPM)", y = "Osmotolerant set (log10 RPM)",
+       title = "Osmotolerant against osmosensitive genes per sample", caption = "Dashed line: equal RPM.") +
   guides(colour = guide_legend(nrow = 2, override.aes = list(size = 2.5, alpha = 1)))
 save(p, "nacl_up_vs_down", 6, 6.5)
 
@@ -262,7 +270,7 @@ p <- ggplot(sm, aes(nacl_ratio, lab, fill = income)) +
   geom_point(aes(size = n), shape = 21, colour = "grey30", stroke = 0.3) +
   scale_fill_manual(values = INC_COL, name = NULL) +
   scale_size_area(max_size = 5, name = "Samples") +
-  labs(x = "Median log2 (higher-NaCl / lower-NaCl RPM)", y = NULL, title = "Study medians") +
+  labs(x = "Median log2 (osmotolerant / osmosensitive RPM)", y = NULL, title = "Study medians") +
   guides(fill = guide_legend(nrow = 2, override.aes = list(size = 3))) +
   theme(legend.box = "vertical")
 save(p, "study_medians", 7.5, 6.5)
@@ -331,9 +339,9 @@ map_plot <- function(var, fill_lab, title, fn) {
 # build each map before save(): ggplotGrob() inside an open ggsave() device starts a
 # new page, which leaves page 1 of the PDF blank
 maps_to_draw <- list(
-  map_nacl_ratio = list("nacl_ratio", "Median log2 higher / lower", "NaCl-model gene ratio by country", identity),
-  map_nacl_down  = list("nacl_down", "Median log10 RPM", "Lower-NaCl set (kdpA, nhaA) by country", log10),
-  map_nacl_up    = list("nacl_up", "Median log10 RPM", "Higher-NaCl set by country", log10))
+  map_nacl_ratio = list("nacl_ratio", "Median log2 osmotolerant / osmosensitive", "NaCl-model gene ratio by country", identity),
+  map_nacl_down  = list("nacl_down", "Median log10 RPM", "Osmosensitive set (kdpA, nhaA) by country", log10),
+  map_nacl_up    = list("nacl_up", "Median log10 RPM", "Osmotolerant set by country", log10))
 for (nm in names(maps_to_draw)) {
   p <- do.call(map_plot, maps_to_draw[[nm]])
   save(p, nm, 11, 6.5)

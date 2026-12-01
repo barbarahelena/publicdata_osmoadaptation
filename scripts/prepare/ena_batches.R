@@ -8,7 +8,9 @@
 # Batching: samples are ordered so that every income group is spread evenly over
 # the whole order, then cut into equal-sized batches. Each batch is therefore a
 # representative mix, and the first batches are already usable for analysis.
-# All runs of a sample stay in the same batch.
+# All runs of a sample stay in the same batch. Once sample_batches.tsv exists the
+# batches are frozen: samples added to the selection later get new batches after
+# the last one (see "batches" below).
 #
 # Writes in outdir:
 #   ena_files.tsv          cached ENA lookup, one row per FASTQ file
@@ -51,24 +53,28 @@ ena_query <- function(accs) {
   stop("ENA request failed for: ", paste(head(accs, 3), collapse = ","), " ...")
 }
 
-if (file.exists(cache)) {
-  message("using cached ", cache, " (delete it to refresh)")
-  ena <- read_tsv(cache, show_col_types = FALSE,
-                  col_types = cols(.default = "c", bytes = "d"))
-} else {
-  accs <- unique(runs$run_accession)
+# cached runs are not queried again (delete the cache to refresh); runs not in it
+# yet, e.g. from a study added to the selection later, are looked up and appended
+ena <- if (file.exists(cache)) {
+  read_tsv(cache, show_col_types = FALSE, col_types = cols(.default = "c", bytes = "d"))
+} else tibble(run_accession = character(), library_layout = character(),
+              url = character(), bytes = numeric(), md5 = character())
+accs <- setdiff(unique(runs$run_accession), ena$run_accession)
+message(nrow(distinct(ena, run_accession)), " runs cached in ", cache, "; ",
+        length(accs), " to look up in ENA")
+if (length(accs)) {
   chunks <- split(accs, ceiling(seq_along(accs) / CHUNK))
-  message("querying ENA for ", length(accs), " runs in ", length(chunks), " requests")
   raw <- bind_rows(lapply(seq_along(chunks), function(i) {
     if (i %% 10 == 1) message("  request ", i, "/", length(chunks))
     ena_query(chunks[[i]])
   }))
   # one row per file (a paired run has two, sometimes a third unpaired file)
-  ena <- raw %>%
+  new <- raw %>%
     filter(!is.na(fastq_ftp)) %>%
     separate_rows(fastq_ftp, fastq_bytes, fastq_md5, sep = ";") %>%
     mutate(fastq_bytes = as.numeric(fastq_bytes)) %>%
     rename(url = fastq_ftp, md5 = fastq_md5, bytes = fastq_bytes)
+  ena <- bind_rows(ena, new)
   write_tsv(ena, cache)
 }
 
@@ -96,20 +102,46 @@ if (length(incomplete)) {
 }
 
 # ---- batches ---------------------------------------------------------------
-# position of each sample inside its income group, scaled to (0,1]; sorting on it
-# interleaves the groups so that each stretch of the order has the same mix
-samples <- samples %>%
-  group_by(income) %>%
-  mutate(pos = (rank(runif(n()), ties.method = "first") - 0.5) / n()) %>%
-  ungroup() %>%
-  arrange(pos, income)
+# Split samples into batches of about BATCH_BYTES, numbered from `first`. The position
+# of each sample inside its income group, scaled to (0,1], interleaves the groups so
+# that each stretch of the order has the same mix.
+assign_batches <- function(s, first = 1L) {
+  if (!nrow(s)) return(mutate(s, batch = integer()))
+  s <- s %>%
+    group_by(income) %>%
+    mutate(pos = (rank(runif(n()), ties.method = "first") - 0.5) / n()) %>%
+    ungroup() %>%
+    arrange(pos, income)
+  n <- ceiling(sum(s$bytes) / BATCH_BYTES)
+  target <- sum(s$bytes) / n
+  s %>%
+    mutate(batch = first - 1L + pmin(n, floor((cumsum(bytes) - bytes / 2) / target) + 1L)) %>%
+    select(-pos)
+}
 
+# Once batches exist (sample_batches.tsv), they are frozen: assigned samples keep
+# their batch, and samples added to the selection since go into new batches after
+# the last one. Only those new batches are written; existing batch directories are
+# left untouched, since they may already be downloaded and profiled.
+prev_file <- file.path(OUT, "sample_batches.tsv")
+if (file.exists(prev_file)) {
+  prev <- read_tsv(prev_file, show_col_types = FALSE) %>% select(sample_id, batch)
+  gone <- setdiff(prev$sample_id, samples$sample_id)
+  if (length(gone))
+    stop(length(gone), " samples in existing batches are no longer selected (e.g. ",
+         paste(head(gone, 3), collapse = ", "), "); existing batches would change. ",
+         "Move ", prev_file, " away to re-batch everything from scratch.")
+  added <- assign_batches(anti_join(samples, prev, by = "sample_id"), max(prev$batch) + 1L)
+  samples <- bind_rows(inner_join(samples, prev, by = "sample_id"), added)
+  write_batches <- sort(unique(added$batch))
+  message(nrow(added), " samples not in existing batches 1-", max(prev$batch),
+          if (nrow(added)) paste0(" -> new batch(es) ", paste(write_batches, collapse = ", ")) else "")
+} else {
+  samples <- assign_batches(samples)
+  write_batches <- sort(unique(samples$batch))
+}
+n_batches <- max(samples$batch)
 total <- sum(samples$bytes)
-n_batches <- ceiling(total / BATCH_BYTES)
-target <- total / n_batches
-samples <- samples %>%
-  mutate(cum_mid = cumsum(bytes) - bytes / 2,
-         batch = pmin(n_batches, floor(cum_mid / target) + 1L))
 
 batch_of <- samples %>% select(sample_id, batch)
 files <- files %>% inner_join(batch_of, by = "sample_id")
@@ -118,7 +150,7 @@ files <- files %>% inner_join(batch_of, by = "sample_id")
 template <- file.path(dirname(sub("^--file=", "",
   grep("^--file=", commandArgs(FALSE), value = TRUE)[1])), "..", "pipeline", "download_batch.sh")
 
-for (b in seq_len(n_batches)) {
+for (b in write_batches) {
   dir <- file.path(OUT, sprintf("batch_%02d", b))
   dir.create(dir, showWarnings = FALSE, recursive = TRUE)
   fb <- files %>% filter(batch == b) %>%
@@ -146,6 +178,7 @@ write_tsv(samples %>% select(sample_id, subject_id, study_name, country, income,
           file.path(OUT, "sample_batches.tsv"))
 
 cat("\n== batches ==\n"); print(as.data.frame(summ), row.names = FALSE)
-cat(sprintf("\ntotal %.2f TB in %d batches of ~%.2f TB, %d samples, %d files\n",
-            total / 1e12, n_batches, target / 1e12, nrow(samples), nrow(files)))
+cat(sprintf("\ntotal %.2f TB in %d batches, %d samples, %d files; written: batch %s\n",
+            total / 1e12, n_batches, nrow(samples), nrow(files),
+            paste(write_batches, collapse = ", ")))
 cat("Next: scripts/batch.sh submit all   (download, osmoflow, check, cleanup per batch)\n")
