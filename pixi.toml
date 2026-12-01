@@ -15,6 +15,9 @@ ena-batches = { cmd = "Rscript scripts/prepare/ena_batches.R results/cmd_downloa
 covariates = { cmd = "Rscript scripts/analysis/osmo_covariates.R" }
 covariates-plots = { cmd = "Rscript scripts/analysis/osmo_covariates_plots.R", depends-on = ["covariates"] }
 sodium = { cmd = "Rscript scripts/analysis/osmo_sodium.R", depends-on = ["covariates"] }
+# alpha diversity (MetaPhlAn combined_table.txt per batch) vs the osmogenes
+diversity = { cmd = "Rscript scripts/analysis/osmo_diversity.R", depends-on = ["covariates"] }
+diversity-plots = { cmd = "Rscript scripts/analysis/osmo_diversity_plots.R", depends-on = ["diversity"] }
 
 [dependencies]
 r-biocmanager = ">=1.30.27,<2"

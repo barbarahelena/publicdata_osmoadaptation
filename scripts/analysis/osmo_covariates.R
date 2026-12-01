@@ -5,7 +5,7 @@
 #         results/cmd_download/samples_selected.tsv
 #         SHAP importance of the NaCl model (methods paper, v11 release)
 # Output: results/osmo_covariates/
-#   nacl_gene_sets.tsv       which profiled genes go in the higher-/lower-NaCl sums
+#   nacl_gene_sets.tsv       which profiled genes go in the osmotolerant / osmosensitive sums
 #   samples.tsv              one row per profiled sample: covariates + per-gene rpm + sums
 #   spearman.tsv             unadjusted Spearman rho, every outcome x covariate
 #   lm_adjusted.tsv          standardised betas, all covariates in one model
@@ -14,6 +14,7 @@
 #   study_medians.tsv        per-study medians of the sums
 #   country_medians.tsv      per-country medians of the sums (for the map)
 #   dropped_low_depth.tsv    samples left out for too few profiled reads
+#   alpha.tsv                MetaPhlAn alpha diversity of every sample with a profile
 #
 # Depth is the number of reads osmoflow actually profiled (raw count / rpm * 1e6; the
 # pipeline subsamples to 10M), not curatedMetagenomicData's number_reads. Samples below
@@ -27,8 +28,14 @@
 #   nacl_ratio      log2(nacl_up / nacl_down)
 #   nacl_up_all, nacl_down_all   sensitivity: every reported gene, split by sign alone
 # The model is per genome (copies -> maximum NaCl of the strain); summing rpm over a set
-# measures how much of the community's gene content is of the higher- or lower-NaCl kind.
+# measures how much of the community's gene content is of the osmotolerant or osmosensitive kind.
 # Genes found in fewer than RARE_PREV of samples are only tested as present/absent.
+#
+# Shannon diversity (MetaPhlAn SGB level, unclassified excluded, natural log) is one more
+# covariate where batch*/combined_table.txt exists. It is not in the main model, which would
+# drop every sample without a MetaPhlAn profile; its adjusted beta comes from the main model +
+# Shannon, fitted on the samples that have it, and the other covariates' betas stay those of
+# the main model on all samples. MetaPhlAn ran on the same 10M-read subsample as osmoflow.
 #
 #   Rscript scripts/analysis/osmo_covariates.R [profiling_dir] [samples_selected.tsv] [outdir] [shap_importance.tsv]
 
@@ -94,7 +101,7 @@ shap <- read_tsv(SHAP, show_col_types = FALSE) %>%
          top = rank <= TOP_N)
 sets <- shap %>% filter(unit %in% genes) %>%
   transmute(unit, model_feature = feature, group, rank, mean_abs_shap, direction_rho, top,
-            direction = ifelse(direction_rho > 0, "higher NaCl", "lower NaCl"),
+            direction = ifelse(direction_rho > 0, "osmotolerant", "osmosensitive"),
             main_set = case_when(top & direction_rho > 0 ~ "nacl_up",
                                  top & direction_rho < 0 ~ "nacl_down",
                                  .default = NA_character_)) %>%
@@ -117,12 +124,30 @@ wide <- wide %>%
          nacl_up_all   = rowSums(across(all_of(up_all))),
          nacl_down_all = rowSums(across(all_of(down_all))))
 
+# ---- MetaPhlAn alpha diversity ---------------------------------------------
+mpa_files <- Sys.glob(file.path(PROF, "batch*", "combined_table.txt"))
+alpha <- map_dfr(mpa_files, function(f) {
+  m <- read_tsv(f, skip = 1, show_col_types = FALSE)   # line 1: database version
+  s <- setdiff(names(m), "clade_name")
+  sgb <- as.matrix(m[grepl("\\|t__", m$clade_name), s])
+  p <- sweep(sgb, 2, colSums(sgb), "/")
+  tibble(sample_id = s, batch = basename(dirname(f)),
+         richness = colSums(sgb > 0),
+         shannon = -colSums(ifelse(p > 0, p * log(p), 0)),
+         unclassified_pct = unlist(m[m$clade_name == "UNCLASSIFIED", s]))
+})
+if (!nrow(alpha)) alpha <- tibble(sample_id = character(), batch = character(), richness = integer(),
+                                   shannon = numeric(), unclassified_pct = numeric())
+if (anyDuplicated(alpha$sample_id)) stop("a sample has MetaPhlAn profiles in more than one batch")
+write_tsv(alpha, file.path(OUT, "alpha.tsv"))
+
 # ---- metadata --------------------------------------------------------------
 md <- read_tsv(META, show_col_types = FALSE, guess_max = 1e5)
 if (nrow(md) < 100 || !"income" %in% names(md)) stop(META, " looks incomplete")
 
 d <- wide %>%
   left_join(depth, by = "sample_id") %>%
+  left_join(alpha %>% select(-batch), by = "sample_id") %>%
   left_join(md %>% select(sample_id, study_name, country, income, non_westernized, age,
                           gender, BMI, number_reads, median_read_length),
             by = "sample_id")
@@ -148,11 +173,11 @@ outcomes <- c(SUMS, common)
 income_terms <- paste0("income", INCOME_LEVELS[-1])
 covars <- c(age = "Age", BMI = "BMI", male = "Male sex",
             income_rank = "Lower income (rank)",
-            setNames(paste(INCOME_LEVELS[-1], "vs high"), income_terms),
+            setNames(paste(INCOME_LEVELS[-1], "vs high"), income_terms), shannon = "Shannon",
             read_length = "Read length", log10_reads = "Sequencing depth")
 
 # ---- unadjusted Spearman ---------------------------------------------------
-sp_covars <- c("age", "BMI", "male", "income_rank", "read_length", "log10_reads")
+sp_covars <- c("age", "BMI", "male", "income_rank", "shannon", "read_length", "log10_reads")
 sp <- expand_grid(outcome = outcomes, covariate = sp_covars) %>%
   mutate(res = map2(outcome, covariate, function(o, cv) {
     t <- suppressWarnings(cor.test(d[[o]], d[[cv]], method = "spearman", exact = FALSE))
@@ -165,9 +190,10 @@ write_tsv(sp, file.path(OUT, "spearman.tsv"))
 # outcome and continuous covariates standardised, so betas are SD per SD; for sex and
 # the income groups (reference: high income) they are SD differences.
 z <- function(x) as.numeric(scale(x))
-fit_lm <- function(o, dd = d, rhs = "age_z + BMI_z + male + income + read_length_z + log10_reads_z") {
+BASE <- "age_z + BMI_z + male + income + read_length_z + log10_reads_z"
+fit_lm <- function(o, dd = d, rhs = BASE) {
   dd <- dd %>% mutate(y = z(y_of_dd(o, dd)), age_z = z(age), BMI_z = z(BMI),
-                      read_length_z = z(read_length), log10_reads_z = z(log10_reads),
+                      read_length_z = z(read_length), log10_reads_z = z(log10_reads), shannon_z = z(shannon),
                       income = droplevels(income))
   m <- lm(as.formula(paste("y ~", rhs)), data = dd)
   ci <- suppressMessages(confint(m))
@@ -178,7 +204,12 @@ fit_lm <- function(o, dd = d, rhs = "age_z + BMI_z + male + income + read_length
 # the ratio is already on a log scale
 y_of_dd <- function(o, dd) if (o == "nacl_ratio") dd[[o]] else logt(dd[[o]])
 
+# Shannon: main model + Shannon, on the samples with a MetaPhlAn profile (only its own beta kept)
+d_mpa <- filter(d, !is.na(shannon))
+adj_shannon <- if (nrow(d_mpa)) map_dfr(outcomes, ~ fit_lm(.x, d_mpa, paste("shannon_z +", BASE)) %>%
+                                          filter(term == "shannon_z") %>% mutate(outcome = .x))
 adj <- map_dfr(outcomes, ~ fit_lm(.x) %>% mutate(outcome = .x)) %>%
+  bind_rows(adj_shannon) %>%
   mutate(covariate = sub("_z$", "", term), covariate_label = covars[covariate],
          q = p.adjust(p, "BH")) %>%
   select(outcome, covariate, covariate_label, beta, lo, hi, p, q)
@@ -218,9 +249,10 @@ write_tsv(ct, file.path(OUT, "country_medians.tsv"))
 
 cat(sprintf("dropped %d samples with < %.0fM profiled reads (see dropped_low_depth.tsv)\n",
             length(low), MIN_READS / 1e6))
-cat("higher-NaCl genes:", paste(up, collapse = ", "), "\nlower-NaCl genes:", paste(down, collapse = ", "), "\n")
+cat("osmotolerant genes:", paste(up, collapse = ", "), "\nosmosensitive genes:", paste(down, collapse = ", "), "\n")
 cat(sprintf("%d samples, %d studies, %d countries; by income: %s\n", nrow(d),
             n_distinct(d$study_name), n_distinct(d$country),
             paste(names(table(d$income)), table(d$income), sep = " ", collapse = ", ")))
+cat(sprintf("Shannon: %d of %d samples have a MetaPhlAn profile\n", nrow(d_mpa), nrow(d)))
 cat(sprintf("%d genes (%d rare: %s)\n", length(genes), length(rare), paste(rare, collapse = ", ")))
 cat("written to", OUT, "\n")
