@@ -47,7 +47,8 @@ write_tsv(d, file.path(OUT, "samples.tsv"))
 z <- function(x) as.numeric(scale(x))
 logt <- function(x) log10(x + min(x[x > 0]) / 2)
 y_of <- function(o, dd) if (o == "nacl_ratio") dd[[o]] else logt(dd[[o]])
-BASE <- "age_z + BMI_z + male + income + read_length_z + log10_reads_z"
+# depth is left out when it does not vary (cutoff at the 10M subsample size)
+BASE <- paste0("age_z + BMI_z + male + income + read_length_z", if (sd(d$log10_reads) > 0) " + log10_reads_z")
 dz <- d %>% mutate(age_z = z(age), BMI_z = z(BMI), read_length_z = z(read_length),
                    log10_reads_z = z(log10_reads), shannon_z = z(shannon), richness_z = z(richness))
 

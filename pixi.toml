@@ -15,9 +15,21 @@ ena-batches = { cmd = "Rscript scripts/prepare/ena_batches.R results/cmd_downloa
 covariates = { cmd = "Rscript scripts/analysis/osmo_covariates.R" }
 covariates-plots = { cmd = "Rscript scripts/analysis/osmo_covariates_plots.R", depends-on = ["covariates"] }
 sodium = { cmd = "Rscript scripts/analysis/osmo_sodium.R", depends-on = ["covariates"] }
+# Table 1 (overall + by income group) and a per-study table of the analysed samples
+table-one = { cmd = "Rscript scripts/analysis/table_one.R", depends-on = ["covariates"] }
+# country fiber intake (GDD 2018, adults; data/fiber_intake_country.csv) vs the osmogenes, ecologically
+# GDD 2018 fiber, sodium and potassium per country (data/fiber_intake_country.csv, data/*_gdd_country.csv)
+# from the unzipped download in data/GDD_FinalEstimates_01102022
+gdd-data = { cmd = "Rscript scripts/prepare/gdd_intake.R" }
+# FAO dietary energy supply per country (data/energy_fao_country.csv) from the OWID export in data/fao_energy
+energy-data = { cmd = "Rscript scripts/prepare/fao_energy.R" }
+fiber = { cmd = "Rscript scripts/analysis/osmo_fiber.R", depends-on = ["covariates"] }
 # alpha diversity (MetaPhlAn combined_table.txt per batch) vs the osmogenes
 diversity = { cmd = "Rscript scripts/analysis/osmo_diversity.R", depends-on = ["covariates"] }
 diversity-plots = { cmd = "Rscript scripts/analysis/osmo_diversity_plots.R", depends-on = ["diversity"] }
+# blood pressure (cMD systolic_p / dyastolic_p: JieZ_2017 + KeohaneDM_2020, coarse-BP studies excluded; + HELIUS follow-up from ../saltbeam_analyses) vs the osmogenes, within study
+bp = { cmd = "Rscript scripts/analysis/osmo_bp.R", depends-on = ["covariates"] }
+bp-plots = { cmd = "Rscript scripts/analysis/osmo_bp_plots.R", depends-on = ["bp"] }
 
 [dependencies]
 r-biocmanager = ">=1.30.27,<2"

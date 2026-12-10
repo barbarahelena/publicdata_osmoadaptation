@@ -298,7 +298,10 @@ MAP_NAME <- c(AUT = "Austria", CAN = "Canada", CHN = "China", CMR = "Cameroon", 
 unknown <- setdiff(ct$country, names(MAP_NAME))
 if (length(unknown)) stop("add to MAP_NAME: ", paste(unknown, collapse = ", "))
 world <- map_data("world") %>% filter(region != "Antarctica")
-ctm <- ct %>% mutate(region = MAP_NAME[country])
+# countries with fewer than MIN_COUNTRY_N samples are left grey, without a point: a median of
+# a handful of samples from one study says little about a country
+MIN_COUNTRY_N <- 50
+ctm <- ct %>% filter(n >= MIN_COUNTRY_N) %>% mutate(region = MAP_NAME[country])
 # label position: mean of each country's largest polygon (avoids Alaska, islands)
 centre <- world %>% filter(region %in% ctm$region) %>%
   group_by(region, group) %>% mutate(np = n()) %>% group_by(region) %>%
@@ -333,7 +336,8 @@ map_plot <- function(var, fill_lab, title, fn) {
            size = guide_legend(title.position = "top")) +
     labs(title = title,
          caption = paste("Median per country over all its samples (mixing studies and read lengths); unadjusted.",
-                         "Grey: no samples. Inset: Europe.")) +
+                         sprintf("\nGrey: fewer than %d samples (not shown: %s). Inset: Europe.", MIN_COUNTRY_N,
+                                 paste(sort(ct$country[ct$n < MIN_COUNTRY_N]), collapse = ", ")))) +
     theme(plot.margin = margin(10, 10, 10, 10))
 }
 # build each map before save(): ggplotGrob() inside an open ggsave() device starts a

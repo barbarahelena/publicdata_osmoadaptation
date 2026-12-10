@@ -18,7 +18,10 @@
 #
 # Depth is the number of reads osmoflow actually profiled (raw count / rpm * 1e6; the
 # pipeline subsamples to 10M), not curatedMetagenomicData's number_reads. Samples below
-# MIN_READS profiled reads are dropped, and this depth is the sequencing-depth covariate.
+# MIN_READS profiled reads (2M) are dropped, and this depth is the sequencing-depth
+# covariate. Whole studies whose median profiled depth over all their samples is below
+# MIN_STUDY_MEDIAN (5M) are dropped too, so shallow studies go out entirely instead of
+# being thinned to their deepest samples (which can select on host DNA or biomass).
 #
 # Outcomes: every gene the profile reports (no NA), and summed rpm of:
 #   osmo_sum        all reported genes
@@ -55,7 +58,7 @@ SHAP <- if (length(args) >= 4) args[4] else
 dir.create(OUT, showWarnings = FALSE, recursive = TRUE)
 
 RARE_PREV <- 0.20
-MIN_READS <- 5e6    # profiled reads
+MIN_READS <- 2e6         # profiled reads per sample
 INCOME_LEVELS <- c("High", "Upper-middle", "Lower-middle", "Low")  # first = reference
 TOP_N     <- 15     # model features counted for the main sets (as in panel E)
 # model features that the profile reports under another name
@@ -81,6 +84,14 @@ depth <- map_dfr(files, function(f) {
   group_by(sample_id) %>% summarise(reads_profiled = median(raw / rpm * 1e6), .groups = "drop")
 if (n_distinct(rpm$sample_id) != nrow(depth)) stop("could not derive depth for every sample")
 low <- depth$sample_id[depth$reads_profiled < MIN_READS]
+MIN_STUDY_MEDIAN <- 5e6  # median profiled reads per study
+depth_study <- depth %>%
+  left_join(read_tsv(META, col_select = c(sample_id, study_name), show_col_types = FALSE), by = "sample_id")
+shallow_studies <- depth_study %>% group_by(study_name) %>%
+  summarise(median_depth = median(reads_profiled), .groups = "drop") %>%
+  filter(median_depth < MIN_STUDY_MEDIAN) %>% pull(study_name)
+low_study <- setdiff(depth_study$sample_id[depth_study$study_name %in% shallow_studies], low)
+low <- c(low, low_study)
 rpm <- filter(rpm, !sample_id %in% low)
 
 genes <- rpm %>% group_by(unit) %>% summarise(all_na = all(is.na(rpm)), .groups = "drop") %>%
@@ -164,6 +175,7 @@ d <- d %>%
 write_tsv(d, file.path(OUT, "samples.tsv"))
 depth %>% filter(sample_id %in% low) %>%
   left_join(md %>% select(sample_id, study_name, non_westernized, number_reads), by = "sample_id") %>%
+  mutate(reason = ifelse(sample_id %in% low_study, "study median depth", "sample depth")) %>%
   arrange(reads_profiled) %>% write_tsv(file.path(OUT, "dropped_low_depth.tsv"))
 
 SUMS <- c("osmo_sum", "nacl_up", "nacl_down", "nacl_ratio", "nacl_up_all", "nacl_down_all")
@@ -177,7 +189,10 @@ covars <- c(age = "Age", BMI = "BMI", male = "Male sex",
             read_length = "Read length", log10_reads = "Sequencing depth")
 
 # ---- unadjusted Spearman ---------------------------------------------------
-sp_covars <- c("age", "BMI", "male", "income_rank", "shannon", "read_length", "log10_reads")
+# with a cutoff at the 10M subsample size every sample has the same depth: leave the covariate out
+DEPTH_VARIES <- sd(d$log10_reads) > 0
+if (!DEPTH_VARIES) message("profiled depth is the same in every sample; depth covariate left out")
+sp_covars <- c("age", "BMI", "male", "income_rank", "shannon", "read_length", if (DEPTH_VARIES) "log10_reads")
 sp <- expand_grid(outcome = outcomes, covariate = sp_covars) %>%
   mutate(res = map2(outcome, covariate, function(o, cv) {
     t <- suppressWarnings(cor.test(d[[o]], d[[cv]], method = "spearman", exact = FALSE))
@@ -190,7 +205,7 @@ write_tsv(sp, file.path(OUT, "spearman.tsv"))
 # outcome and continuous covariates standardised, so betas are SD per SD; for sex and
 # the income groups (reference: high income) they are SD differences.
 z <- function(x) as.numeric(scale(x))
-BASE <- "age_z + BMI_z + male + income + read_length_z + log10_reads_z"
+BASE <- paste0("age_z + BMI_z + male + income + read_length_z", if (DEPTH_VARIES) " + log10_reads_z")
 fit_lm <- function(o, dd = d, rhs = BASE) {
   dd <- dd %>% mutate(y = z(y_of_dd(o, dd)), age_z = z(age), BMI_z = z(BMI),
                       read_length_z = z(read_length), log10_reads_z = z(log10_reads), shannon_z = z(shannon),
@@ -248,7 +263,10 @@ ct <- d %>% group_by(country, income) %>%
 write_tsv(ct, file.path(OUT, "country_medians.tsv"))
 
 cat(sprintf("dropped %d samples with < %.0fM profiled reads (see dropped_low_depth.tsv)\n",
-            length(low), MIN_READS / 1e6))
+            length(low) - length(low_study), MIN_READS / 1e6))
+if (length(shallow_studies))
+  cat(sprintf("dropped %d more samples from studies with median depth < %.1fM: %s\n", length(low_study),
+              MIN_STUDY_MEDIAN / 1e6, paste(sort(shallow_studies), collapse = ", ")))
 cat("osmotolerant genes:", paste(up, collapse = ", "), "\nosmosensitive genes:", paste(down, collapse = ", "), "\n")
 cat(sprintf("%d samples, %d studies, %d countries; by income: %s\n", nrow(d),
             n_distinct(d$study_name), n_distinct(d$country),

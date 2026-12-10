@@ -5,6 +5,9 @@
 # Input:  results/osmo_covariates/samples.tsv, nacl_gene_sets.tsv, spearman.tsv  (osmo_covariates.R)
 #         results/cmd_download/samples_selected.tsv  (cMD 'location' for YeZ_2018)
 #         data/sodium_intake_country.csv              (24-h urine where available, else IHME 2019)
+#         data/sodium_gdd_country.csv                 (GDD 2018 dietary sodium; scripts/prepare/gdd_intake.R)
+#         data/potassium_gdd_country.csv              (GDD 2018 potassium; same script)
+#         data/energy_fao_country.csv                 (FAO energy supply 2018; scripts/prepare/fao_energy.R)
 #         data/sodium_china_provinces.csv             (provincial 24-h urinary sodium)
 #         data/china_study_province.csv               (province of each Chinese study)
 # Output: results/osmo_covariates/
@@ -12,6 +15,10 @@
 #   sodium_province.tsv    the same per Chinese province
 #   sodium_spearman.tsv    Spearman rho per outcome and subset (countries, or Chinese provinces)
 #   figures/sodium_sets.pdf      NaCl sets vs sodium, one point per country
+#   figures/sodium_sets_gdd.pdf  the same with GDD 2018 sodium
+#   figures/sodium_sets_nak.pdf  the same with the GDD sodium-to-potassium ratio
+#   figures/sodium_sets_k.pdf    the same with GDD potassium on its own
+#   figures/sodium_sets_energy.pdf  the same with FAO dietary energy supply
 #   figures/sodium_china.pdf     NaCl sets vs sodium, one point per Chinese province
 #   figures/sodium_heatmap.pdf   rho per gene and subset
 #
@@ -30,9 +37,16 @@
 # estimate (WHO 2023 report, Annex 1). The table gives the source per country and why;
 # the IHME value of every country is kept as sodium_ihme. As a sensitivity analysis China
 # also gets a location-matched value: the mean provincial sodium over its profiled samples.
+# A second sensitivity source is the Global Dietary Database 2018 (dietary surveys, adults
+# 20-74), which is energy-standardised to 2000 kcal/day: sodium density of the diet, not
+# absolute intake. From GDD also the molar sodium-to-potassium ratio, (Na mg / 23) /
+# (K mg / 39.1); energy standardisation cancels out of it. It has no UI (the GDD draws
+# are not available). GDD has no energy intake, so energy is FAO dietary energy supply
+# (kcal/person/day, 2018): food supply, not intake, and without a UI.
 #
-# Country subsets: all; IHME for all countries; China location-matched; countries with
-# >= MIN_N samples; high-income countries only. Province subsets: all provinces with a
+# Country subsets use only countries with >= MIN_COUNTRY_N samples (as the maps): main; IHME
+# for all countries; GDD for all countries; GDD Na/K ratio; GDD potassium; FAO energy supply; China location-matched; high-income countries only. 'All countries, any n'
+# is the sensitivity analysis without that minimum. Province subsets: all provinces with a
 # value; provinces with >= MIN_N samples. In China a province is mostly one study, so
 # province and study (and read length) cannot be separated.
 #
@@ -51,8 +65,10 @@ args <- commandArgs(TRUE)
 DIR  <- if (length(args) >= 1) args[1] else "results/osmo_covariates"
 META <- "results/cmd_download/samples_selected.tsv"
 FIG  <- file.path(DIR, "figures")
-MIN_N <- 5
+MIN_N <- 5           # provinces
+MIN_COUNTRY_N <- 50  # countries (same minimum as the maps)
 MMOL_NA <- 23  # mg sodium per mmol
+MMOL_K <- 39.1 # mg potassium per mmol
 # cMD 'location' spellings -> province
 LOCATION_PROVINCE <- c(Zejiang = "Zhejiang", Xian = "Shaanxi", Lintong = "Shaanxi",
                        Hanzhong = "Shaanxi", Neimenggu = "Inner Mongolia")
@@ -80,13 +96,22 @@ china_local <- with(filter(d, country == "CHN", !is.na(province_sodium)), mean(p
 sodium <- read_csv("data/sodium_intake_country.csv", show_col_types = FALSE) %>%
   transmute(country = country_code, sodium = sodium_mg_d, sodium_lo = lower, sodium_hi = upper,
             sodium_source = value_source, sodium_ihme = ihme_mg_d) %>%
-  mutate(sodium_china_local = ifelse(country == "CHN", china_local, sodium))
+  mutate(sodium_china_local = ifelse(country == "CHN", china_local, sodium)) %>%
+  left_join(read_csv("data/sodium_gdd_country.csv", show_col_types = FALSE) %>%
+              select(country = country_code, sodium_gdd = sodium_mg_d, sodium_gdd_lo = lower,
+                     sodium_gdd_hi = upper), by = "country") %>%
+  left_join(read_csv("data/potassium_gdd_country.csv", show_col_types = FALSE) %>%
+              select(country = country_code, potassium_gdd = potassium_mg_d, potassium_gdd_lo = lower,
+                     potassium_gdd_hi = upper), by = "country") %>%
+  mutate(sodium_gdd_nak = (sodium_gdd / MMOL_NA) / (potassium_gdd / MMOL_K)) %>%
+  left_join(read_csv("data/energy_fao_country.csv", show_col_types = FALSE) %>%
+              select(country = country_code, energy_fao = energy_kcal_d), by = "country")
 stopifnot(!anyDuplicated(sodium$country), sodium$sodium_source %in% c("24-h urine", "IHME"))
 URINE_COUNTRIES <- sort(sodium$country[sodium$sodium_source == "24-h urine"])
 SODIUM_SRC <- sprintf("Sodium: national 24-h urinary sodium for %s; IHME 2019 estimates for the other countries.",
                       paste(URINE_COUNTRIES, collapse = ", "))
-miss <- setdiff(unique(d$country), sodium$country)
-if (length(miss)) stop("no sodium value for: ", paste(miss, collapse = ", "))
+miss <- setdiff(unique(d$country), sodium$country[!is.na(sodium$sodium_gdd_nak) & !is.na(sodium$energy_fao)])
+if (length(miss)) stop("no sodium (or GDD sodium/potassium) value for: ", paste(miss, collapse = ", "))
 
 # ---- adjusted outcomes (one model per outcome, all samples) -------------------------
 logt <- function(x) log10(x + min(x[x > 0]) / 2)
@@ -94,6 +119,8 @@ y_of <- function(o) if (o == "nacl_ratio") d[[o]] else logt(d[[o]])
 z <- function(x) as.numeric(scale(x))
 cov_df <- d %>% transmute(age_z = z(age), BMI_z = z(BMI), male, read_length_z = z(read_length),
                           log10_reads_z = z(log10_reads))
+# depth is left out when it does not vary (cutoff at the 10M subsample size)
+if (sd(d$log10_reads) == 0) cov_df$log10_reads_z <- NULL
 long <- map_dfr(outcomes, function(o) {
   y <- y_of(o)
   tibble(sample_id = d$sample_id, outcome = o, y = y, res = resid(lm(z(y) ~ ., data = cov_df)))
@@ -105,6 +132,9 @@ country_vals <- long %>%
   summarise(n = n(), median = median(y), adjusted = mean(res), .groups = "drop") %>%
   left_join(sodium, by = "country")
 write_tsv(country_vals, file.path(DIR, "sodium_country.tsv"))
+country_main <- filter(country_vals, n >= MIN_COUNTRY_N)
+SMALL <- sort(unique(country_vals$country[country_vals$n < MIN_COUNTRY_N]))
+SMALL_TXT <- if (length(SMALL)) sprintf("Countries with < %d samples left out: %s.", MIN_COUNTRY_N, paste(SMALL, collapse = ", ")) else ""
 
 province_vals <- long %>% filter(country == "CHN") %>%
   group_by(province, sodium = province_sodium, outcome) %>%
@@ -115,11 +145,15 @@ write_tsv(province_vals, file.path(DIR, "sodium_province.tsv"))
 # ---- Spearman ---------------------------------------------------------------------
 # each subset: which table, which rows, which sodium column
 subsets <- list(
-  "All countries"             = list(country_vals, function(x) TRUE, "sodium"),
-  "IHME for all countries"    = list(country_vals, function(x) TRUE, "sodium_ihme"),
-  "China location-matched"    = list(country_vals, function(x) TRUE, "sodium_china_local"),
-  "Countries with n >= 5"     = list(country_vals, function(x) x$n >= MIN_N, "sodium"),
-  "High income only"          = list(country_vals, function(x) x$income == "High", "sodium"),
+  "Countries with n >= 50"    = list(country_main, function(x) TRUE, "sodium"),
+  "IHME for all countries"    = list(country_main, function(x) TRUE, "sodium_ihme"),
+  "GDD for all countries"     = list(country_main, function(x) TRUE, "sodium_gdd"),
+  "GDD Na/K ratio"            = list(country_main, function(x) TRUE, "sodium_gdd_nak"),
+  "GDD potassium"             = list(country_main, function(x) TRUE, "potassium_gdd"),
+  "FAO energy supply"         = list(country_main, function(x) TRUE, "energy_fao"),
+  "China location-matched"    = list(country_main, function(x) TRUE, "sodium_china_local"),
+  "High income only"          = list(country_main, function(x) x$income == "High", "sodium"),
+  "All countries, any n"      = list(country_vals, function(x) TRUE, "sodium"),
   "Chinese provinces"         = list(province_vals, function(x) !is.na(x$sodium), "sodium"),
   "Chinese provinces, n >= 5" = list(province_vals, function(x) !is.na(x$sodium) & x$n >= MIN_N, "sodium"))
 sp <- expand_grid(outcome = outcomes, subset = names(subsets), value = c("median", "adjusted")) %>%
@@ -146,7 +180,7 @@ set_lab <- c(nacl_up = "Osmotolerant set", nacl_down = "Osmosensitive set", nacl
 rho_text <- function(subs) {
   sp %>% filter(outcome %in% names(set_lab), value == "adjusted", subset %in% subs) %>%
     mutate(subset = factor(subset, subs),
-           shown = recode(as.character(subset), `All countries` = "",
+           shown = recode(as.character(subset), `Countries with n >= 50` = "",
                           `Chinese provinces` = "All provinces: ",
                           `Chinese provinces, n >= 5` = "Provinces with n >= 5: ")) %>%
     arrange(subset) %>%
@@ -159,7 +193,7 @@ rho_text <- function(subs) {
 TOP_ROOM <- expansion(mult = c(0.06, 0.28))
 
 # countries
-cv <- country_vals %>% filter(outcome %in% names(set_lab)) %>%
+cv <- country_main %>% filter(outcome %in% names(set_lab)) %>%
   mutate(outcome = factor(set_lab[outcome], set_lab), income = factor(income, INC))
 p <- ggplot(cv, aes(sodium, adjusted)) +
   geom_hline(yintercept = 0, colour = "grey70") +
@@ -168,7 +202,7 @@ p <- ggplot(cv, aes(sodium, adjusted)) +
   geom_text_repel(aes(label = country), size = 2.8, min.segment.length = 0.2, segment.colour = "grey60",
                   max.overlaps = Inf, seed = 1) +
   scale_fill_manual(values = INC_COL, name = NULL, drop = FALSE) +
-  geom_text(data = rho_text("All countries"), aes(label = label), x = -Inf, y = Inf,
+  geom_text(data = rho_text("Countries with n >= 50"), aes(label = label), x = -Inf, y = Inf,
             hjust = 0, vjust = 1.4, size = 3.2, inherit.aes = FALSE) +
   scale_size_area(max_size = 7, name = "Samples") +
   scale_y_continuous(expand = TOP_ROOM) +
@@ -176,9 +210,53 @@ p <- ggplot(cv, aes(sodium, adjusted)) +
   labs(x = "Sodium intake (mg/day, 95% interval)", y = "Country mean (SD, adjusted)",
        title = "NaCl-model gene sets vs country sodium intake",
        caption = paste("One point per country.", SODIUM_SRC,
-                       "\nAdjusted for age, BMI, sex, read length and depth (not income). Spearman across countries.")) +
+                       "\nAdjusted for age, BMI, sex, read length and depth (not income). Spearman across countries.", SMALL_TXT)) +
   guides(fill = guide_legend(override.aes = list(size = 4)))
 save(p, "sodium_sets", 13, 5.5)
+
+# the same with GDD 2018 sodium, and with the GDD sodium-to-potassium ratio
+gdd_plot <- function(subset_name, x, lo, hi, xlab, title, src, name) {
+  txt <- sp %>% filter(outcome %in% names(set_lab), value == "adjusted", subset == subset_name) %>%
+    transmute(outcome = factor(set_lab[outcome], set_lab),
+              label = sprintf("  rho = %+.2f, p = %.2g (n = %d)", rho, p, n_units))
+  p <- ggplot(cv, aes(.data[[x]], adjusted)) +
+    geom_hline(yintercept = 0, colour = "grey70")
+  if (!is.null(lo))
+    p <- p + geom_errorbar(aes(xmin = .data[[lo]], xmax = .data[[hi]]), width = 0, colour = "grey70", orientation = "y")
+  p <- p +
+    geom_point(aes(size = n, fill = income), shape = 21, colour = "black", stroke = 0.4) +
+    geom_text_repel(aes(label = country), size = 2.8, min.segment.length = 0.2, segment.colour = "grey60",
+                    max.overlaps = Inf, seed = 1) +
+    scale_fill_manual(values = INC_COL, name = NULL, drop = FALSE) +
+    geom_text(data = txt, aes(label = label), x = -Inf, y = Inf,
+              hjust = 0, vjust = 1.4, size = 3.2, inherit.aes = FALSE) +
+    scale_size_area(max_size = 7, name = "Samples") +
+    scale_y_continuous(expand = TOP_ROOM) +
+    facet_wrap(~ outcome, scales = "free_y") +
+    labs(x = xlab, y = "Country mean (SD, adjusted)", title = title,
+         caption = paste("One point per country.", src,
+                         "\nAdjusted for age, BMI, sex, read length and depth (not income). Spearman across countries.", SMALL_TXT)) +
+    guides(fill = guide_legend(override.aes = list(size = 4)))
+  save(p, name, 13, 5.5)
+}
+GDD_SRC <- "Global Dietary Database 2018, adults 20-74, from dietary surveys, energy-standardised to 2000 kcal/day."
+gdd_plot("GDD for all countries", "sodium_gdd", "sodium_gdd_lo", "sodium_gdd_hi",
+         "Dietary sodium (mg per 2000 kcal/day, 95% UI)",
+         "NaCl-model gene sets vs country sodium intake, Global Dietary Database",
+         paste("Sodium:", GDD_SRC), "sodium_sets_gdd")
+gdd_plot("GDD Na/K ratio", "sodium_gdd_nak", NULL, NULL,
+         "Sodium-to-potassium ratio (molar)",
+         "NaCl-model gene sets vs country sodium-to-potassium ratio, Global Dietary Database",
+         paste("Na/K: molar ratio of GDD sodium and potassium;", GDD_SRC), "sodium_sets_nak")
+gdd_plot("GDD potassium", "potassium_gdd", "potassium_gdd_lo", "potassium_gdd_hi",
+         "Dietary potassium (mg per 2000 kcal/day, 95% UI)",
+         "NaCl-model gene sets vs country potassium intake, Global Dietary Database",
+         paste("Potassium:", GDD_SRC), "sodium_sets_k")
+gdd_plot("FAO energy supply", "energy_fao", NULL, NULL,
+         "Dietary energy supply (kcal/person/day)",
+         "NaCl-model gene sets vs country energy supply, FAO",
+         "Energy: FAOSTAT Food Balances 2018, daily calorie supply per person (food supply, not intake).",
+         "sodium_sets_energy")
 
 # the ratio panel on its own
 cr <- filter(cv, outcome == set_lab[["nacl_ratio"]])
@@ -188,7 +266,7 @@ p <- ggplot(cr, aes(sodium, adjusted)) +
   geom_point(aes(size = n, fill = income), shape = 21, colour = "black", stroke = 0.4) +
   geom_text_repel(aes(label = country), size = 3, min.segment.length = 0.2, segment.colour = "grey60",
                   max.overlaps = Inf, seed = 1) +
-  geom_text(data = filter(rho_text("All countries"), outcome == set_lab[["nacl_ratio"]]),
+  geom_text(data = filter(rho_text("Countries with n >= 50"), outcome == set_lab[["nacl_ratio"]]),
             aes(label = label), x = -Inf, y = Inf, hjust = 0, vjust = 1.4, size = 3.5, inherit.aes = FALSE) +
   scale_fill_manual(values = INC_COL, name = NULL, drop = FALSE) +
   scale_size_area(max_size = 7, name = "Samples") +
@@ -198,7 +276,7 @@ p <- ggplot(cr, aes(sodium, adjusted)) +
        caption = paste("One point per country; horizontal bars: 95% interval of sodium intake.",
                        sprintf("\nSodium: national 24-h urine for %s; IHME 2019 otherwise.",
                                paste(URINE_COUNTRIES, collapse = ", ")),
-                       "\nAdjusted for age, BMI, sex, read length and depth.")) +
+                       "\nAdjusted for age, BMI, sex, read length and depth.", paste0("\n", SMALL_TXT))) +
   guides(fill = guide_legend(override.aes = list(size = 4), order = 1),
          size = guide_legend(order = 2)) +
   theme(legend.box = "vertical", plot.caption = element_text(size = 8, colour = "grey30"))
@@ -257,7 +335,11 @@ sodium_heatmap <- function(val, name) {
                          "Values shown where FDR q < 0.05 within a subset.",
                          sprintf("\nCountry sodium: national 24-h urine for %s, IHME 2019 otherwise;",
                                  paste(URINE_COUNTRIES, collapse = ", ")),
-                         "'IHME for all countries' uses IHME throughout.",
+                         "'IHME for all countries' uses IHME throughout;",
+                         "\n'GDD for all countries': Global Dietary Database 2018, adults 20-74, dietary sodium per 2000 kcal/day;",
+                         "'GDD Na/K ratio': molar sodium-to-potassium ratio from GDD; 'GDD potassium': GDD potassium on its own;",
+                         "\n'FAO energy supply': FAO dietary energy supply 2018 (kcal/person/day).",
+                         sprintf("Country subsets: >= %d samples, except 'All countries, any n'.", MIN_COUNTRY_N),
                          "\nChina location-matched: mean provincial value of its samples.",
                          "Genes ordered by NaCl-model importance.")) +
     theme(panel.grid = element_blank(), panel.grid.major = element_blank(),
