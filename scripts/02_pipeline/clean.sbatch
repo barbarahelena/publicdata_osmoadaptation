@@ -2,7 +2,7 @@
 # Stage 3 of 3: check a profiled batch and, only if the check passes, free its storage.
 # Submitted by scripts/batch.sh.
 #
-#   1. scripts/pipeline/check_batch.sh <batch>  (every sample profiled; see that script)
+#   1. scripts/02_pipeline/check_batch.sh <batch>  (every sample profiled; see that script)
 #      fails -> nothing is removed, the job exits 1
 #   2. removes results/cmd_download/<batch>/fastq/  (~1 TB; can be downloaded again
 #      from the manifest) and the batch's nextflow work dir on scratch (~1-1.5 TB;

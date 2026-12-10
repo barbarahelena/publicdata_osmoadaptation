@@ -3,7 +3,7 @@
 # into download batches of about BATCH_BYTES, and write a manifest, accession
 # list and download script per batch.
 #
-#   Rscript scripts/prepare/ena_batches.R [outdir]   (outdir from select_download_set.R)
+#   Rscript scripts/01_prepare/ena_batches.R [outdir]   (outdir from select_download_set.R)
 #
 # Batching: samples are ordered so that every income group is spread evenly over
 # the whole order, then cut into equal-sized batches. Each batch is therefore a
@@ -148,7 +148,7 @@ files <- files %>% inner_join(batch_of, by = "sample_id")
 
 # ---- write per batch -------------------------------------------------------
 template <- file.path(dirname(sub("^--file=", "",
-  grep("^--file=", commandArgs(FALSE), value = TRUE)[1])), "..", "pipeline", "download_batch.sh")
+  grep("^--file=", commandArgs(FALSE), value = TRUE)[1])), "..", "02_pipeline", "download_batch.sh")
 
 for (b in write_batches) {
   dir <- file.path(OUT, sprintf("batch_%02d", b))
@@ -162,7 +162,7 @@ for (b in write_batches) {
   if (file.exists(template)) {
     file.copy(template, file.path(dir, "download.sh"), overwrite = TRUE)
     Sys.chmod(file.path(dir, "download.sh"), "755")
-  } else warning("download_batch.sh not found in scripts/pipeline/: ", template)
+  } else warning("download_batch.sh not found in scripts/02_pipeline/: ", template)
 }
 
 summ <- samples %>%

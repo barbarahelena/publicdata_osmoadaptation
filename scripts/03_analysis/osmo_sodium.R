@@ -5,9 +5,9 @@
 # Input:  results/osmo_covariates/samples.tsv, nacl_gene_sets.tsv, spearman.tsv  (osmo_covariates.R)
 #         results/cmd_download/samples_selected.tsv  (cMD 'location' for YeZ_2018)
 #         data/sodium_intake_country.csv              (24-h urine where available, else IHME 2019)
-#         data/sodium_gdd_country.csv                 (GDD 2018 dietary sodium; scripts/prepare/gdd_intake.R)
+#         data/sodium_gdd_country.csv                 (GDD 2018 dietary sodium; scripts/01_prepare/gdd_intake.R)
 #         data/potassium_gdd_country.csv              (GDD 2018 potassium; same script)
-#         data/energy_fao_country.csv                 (FAO energy supply 2018; scripts/prepare/fao_energy.R)
+#         data/energy_fao_country.csv                 (FAO energy supply 2018; scripts/01_prepare/fao_energy.R)
 #         data/sodium_china_provinces.csv             (provincial 24-h urinary sodium)
 #         data/china_study_province.csv               (province of each Chinese study)
 # Output: results/osmo_covariates/
@@ -50,7 +50,7 @@
 # value; provinces with >= MIN_N samples. In China a province is mostly one study, so
 # province and study (and read length) cannot be separated.
 #
-#   Rscript scripts/analysis/osmo_sodium.R [results/osmo_covariates]
+#   Rscript scripts/03_analysis/osmo_sodium.R [results/osmo_covariates]
 
 suppressPackageStartupMessages({
   library(dplyr)
@@ -168,7 +168,7 @@ sp <- expand_grid(outcome = outcomes, subset = names(subsets), value = c("median
 write_tsv(sp, file.path(DIR, "sodium_spearman.tsv"))
 
 # ---- figures -----------------------------------------------------------------------
-src <- readLines("scripts/analysis/osmo_covariates_plots.R")
+src <- readLines("scripts/03_analysis/osmo_covariates_plots.R")
 i <- grep("^theme_Publication <- function", src); j <- i + which(src[(i + 1):length(src)] == "}")[1]
 eval(parse(text = src[i:j]))
 theme_set(theme_Publication())

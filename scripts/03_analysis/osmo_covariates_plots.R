@@ -14,7 +14,7 @@
 #   read_length           trkA and gor vs read length (the technical covariate)
 #   map_nacl_ratio, map_nacl_down, map_nacl_up   country medians on a world map
 #
-#   Rscript scripts/analysis/osmo_covariates_plots.R [results/osmo_covariates]
+#   Rscript scripts/03_analysis/osmo_covariates_plots.R [results/osmo_covariates]
 
 suppressPackageStartupMessages({
   library(dplyr)

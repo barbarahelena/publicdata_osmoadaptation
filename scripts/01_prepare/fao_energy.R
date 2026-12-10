@@ -1,7 +1,7 @@
 #!/usr/bin/env Rscript
 # Country dietary energy supply (FAO Food Balance Sheets), for osmo_sodium.R.
 #
-#   Rscript scripts/prepare/fao_energy.R
+#   Rscript scripts/01_prepare/fao_energy.R
 #
 # GDD 2018 has no energy intake (v21 is in the codebook but not in the download, and all
 # GDD intakes are standardised to 2000 kcal/day), so energy comes from FAO: daily calorie

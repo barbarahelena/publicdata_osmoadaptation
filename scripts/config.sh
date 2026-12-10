@@ -1,10 +1,10 @@
-# Paths and settings shared by scripts/batch.sh and the stage jobs in scripts/pipeline/.
+# Paths and settings shared by scripts/batch.sh and the stage jobs in scripts/02_pipeline/.
 # Sourced, not run. Values already set in the environment win (e.g. OSMO_DB=... scripts/batch.sh ...).
 
 : "${PROJECT_DIR:=/gpfs/work4/0/prjs1784/publicdata_osmoadaptation}"
 export PROJECT_DIR
 
-PIPE=$PROJECT_DIR/scripts/pipeline
+PIPE=$PROJECT_DIR/scripts/02_pipeline
 DL_ROOT=$PROJECT_DIR/results/cmd_download        # batch_NN/{manifest.tsv,fastq/}
 RES_ROOT=$PROJECT_DIR/results/cmd_results       # batch_NN/{out/,state/,check_report.txt}
 LOG_DIR=$RES_ROOT/logs                          # slurm logs, batches.tsv (history of every stage)

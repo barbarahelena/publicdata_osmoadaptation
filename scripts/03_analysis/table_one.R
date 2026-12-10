@@ -8,7 +8,7 @@
 #   table_one.tsv          overall + per income group; median [IQR] or n (%)
 #   table_one_studies.tsv  per study: country, income, n, age, sex, BMI, depth, Shannon
 #
-#   Rscript scripts/analysis/table_one.R [samples.tsv] [samples_selected.tsv] [outdir]
+#   Rscript scripts/03_analysis/table_one.R [samples.tsv] [samples_selected.tsv] [outdir]
 
 suppressPackageStartupMessages({
   library(dplyr)

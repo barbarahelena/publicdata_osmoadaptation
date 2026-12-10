@@ -8,7 +8,7 @@
 #   forest_bp_study       the sums per study and pooled, with the heterogeneity p
 #   forest_hypertension   odds ratio per SD for BP >= 140/90 and for diagnosed hypertension (FengQ_2015)
 #
-#   Rscript scripts/analysis/osmo_bp_plots.R [results/osmo_bp] [results/osmo_covariates]
+#   Rscript scripts/03_analysis/osmo_bp_plots.R [results/osmo_bp] [results/osmo_covariates]
 
 suppressPackageStartupMessages({
   library(dplyr)

@@ -9,12 +9,13 @@ on Snellius, with storage kept bounded.
 scripts/
   batch.sh                 driver: submit / status / check / rm-work
   config.sh                paths and settings shared by the driver and the jobs
-  explore/                 curatedMD.R (looking around in the metadata)
-  prepare/                 select_cmd_samples.R, select_download_set.R, ena_batches.R
-  pipeline/                the per-batch stages, run as Slurm jobs
+  00_explore/              curatedMD.R (looking around in the metadata)
+  01_prepare/              select_cmd_samples.R, select_download_set.R, ena_batches.R
+  02_pipeline/             the per-batch stages, run as Slurm jobs
     download.sbatch          1. FASTQs from ENA (download_batch.sh), staging partition
     run.sbatch               2. samplesheet (osmoflow_samplesheet.R) + osmoflow, rome
     clean.sbatch             3. check (check_batch.sh), then remove FASTQs + work dir, staging
+  03_analysis/             osmogenes vs covariates, sodium, fiber, diversity, BP, Table 1 (pixi tasks)
 results/                   not in git
   cmd_download/batch_NN/   manifest.tsv, samplesheets, fastq/ (removed after the check)
   cmd_results/batch_NN/    out/ (osmoflow), state/, check_report.txt

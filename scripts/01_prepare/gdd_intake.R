@@ -3,7 +3,7 @@
 # osmo_fiber.R; sodium and potassium for osmo_sodium.R (the 'GDD' subsets and the
 # sodium-to-potassium ratio).
 #
-#   Rscript scripts/prepare/gdd_intake.R [GDD folder]
+#   Rscript scripts/01_prepare/gdd_intake.R [GDD folder]
 #
 # Input:  data/GDD_FinalEstimates_01102022/, the unzipped GDD 2018 download from the GDD
 #         website (an account is needed); the codebook is in the same folder. Read:

@@ -8,7 +8,7 @@
 #   forest_diversity        adjusted association of each gene / sum with Shannon and richness
 #   forest_income_diversity income-group effects without and with adjustment for diversity
 #
-#   Rscript scripts/analysis/osmo_diversity_plots.R [results/osmo_diversity] [results/osmo_covariates]
+#   Rscript scripts/03_analysis/osmo_diversity_plots.R [results/osmo_diversity] [results/osmo_covariates]
 
 suppressPackageStartupMessages({
   library(dplyr)

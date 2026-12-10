@@ -2,7 +2,7 @@
 # Dietary fiber intake vs osmoadaptation genes, ecologically between countries.
 #
 # Input:  results/osmo_covariates/samples.tsv, nacl_gene_sets.tsv, spearman.tsv  (osmo_covariates.R)
-#         data/fiber_intake_country.csv   (GDD 2018, adults 20-74; scripts/prepare/gdd_intake.R)
+#         data/fiber_intake_country.csv   (GDD 2018, adults 20-74; scripts/01_prepare/gdd_intake.R)
 #         data/sodium_intake_country.csv  (as in osmo_sodium.R; for the fiber-sodium overlap)
 # Output: results/osmo_fiber/
 #   fiber_country.tsv     per country: fiber, sodium, n, median and adjusted mean of every outcome
@@ -27,7 +27,7 @@
 # all countries, any n. Fiber and sodium are both ecological and may go together across
 # these countries, so their correlation is printed and plotted alongside.
 #
-#   Rscript scripts/analysis/osmo_fiber.R [results/osmo_covariates] [data/fiber_intake_country.csv]
+#   Rscript scripts/03_analysis/osmo_fiber.R [results/osmo_covariates] [data/fiber_intake_country.csv]
 
 suppressPackageStartupMessages({
   library(dplyr)
@@ -108,7 +108,7 @@ fs <- map_dfr(names(subsets)[1:3], function(s) {
 })
 
 # ---- figures -----------------------------------------------------------------------
-src <- readLines("scripts/analysis/osmo_covariates_plots.R")
+src <- readLines("scripts/03_analysis/osmo_covariates_plots.R")
 i <- grep("^theme_Publication <- function", src); j <- i + which(src[(i + 1):length(src)] == "}")[1]
 eval(parse(text = src[i:j]))
 theme_set(theme_Publication())

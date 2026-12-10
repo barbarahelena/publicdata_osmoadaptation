@@ -40,7 +40,7 @@
 # Shannon, fitted on the samples that have it, and the other covariates' betas stay those of
 # the main model on all samples. MetaPhlAn ran on the same 10M-read subsample as osmoflow.
 #
-#   Rscript scripts/analysis/osmo_covariates.R [profiling_dir] [samples_selected.tsv] [outdir] [shap_importance.tsv]
+#   Rscript scripts/03_analysis/osmo_covariates.R [profiling_dir] [samples_selected.tsv] [outdir] [shap_importance.tsv]
 
 suppressPackageStartupMessages({
   library(dplyr)

@@ -2,7 +2,7 @@
 
 This note explains where the sodium intake values used in the ecological analysis come from, which rules were used to choose them, and why some countries keep the IHME estimate. It covers both levels of the analysis: between countries, and between provinces within China.
 
-- Script: [`scripts/analysis/osmo_sodium.R`](../scripts/analysis/osmo_sodium.R) (`pixi run sodium`)
+- Script: [`scripts/03_analysis/osmo_sodium.R`](../scripts/03_analysis/osmo_sodium.R) (`pixi run sodium`)
 - Country values: `data/sodium_intake_country.csv`
 - Chinese provincial values: `data/sodium_china_provinces.csv`
 - Province of each Chinese study: `data/china_study_province.csv`

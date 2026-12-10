@@ -2,7 +2,7 @@
 # Check that osmoflow profiled every sample of a batch: the gate before cleanup.
 # Deletes nothing.
 #
-#   scripts/pipeline/check_batch.sh batch_NN      (or: scripts/batch.sh check NN)
+#   scripts/02_pipeline/check_batch.sh batch_NN      (or: scripts/batch.sh check NN)
 #
 # Passes when
 #   1. the last nextflow run in results/cmd_results/<batch> ended OK, and started after

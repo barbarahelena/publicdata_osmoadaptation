@@ -18,7 +18,7 @@
 # MetaPhlAn ran on the same 10M-read subsample as osmoflow, so the profiled depth (the depth
 # covariate in every model, as in osmo_covariates.R) is also MetaPhlAn's input depth.
 #
-#   Rscript scripts/analysis/osmo_diversity.R [osmo_covariates_dir] [outdir]
+#   Rscript scripts/03_analysis/osmo_diversity.R [osmo_covariates_dir] [outdir]
 
 suppressPackageStartupMessages({
   library(dplyr)

@@ -40,7 +40,7 @@
 # than MIN_NONZERO non-zero samples in a subset are skipped there.
 # Model: BP ~ gene_z + depth + antiht + study. Age, sex and BMI are deliberately not adjusted for.
 #
-#   Rscript scripts/analysis/osmo_bp.R [osmo_covariates_dir] [samples_selected.tsv] [outdir] [helius_dir]
+#   Rscript scripts/03_analysis/osmo_bp.R [osmo_covariates_dir] [samples_selected.tsv] [outdir] [helius_dir]
 
 suppressPackageStartupMessages({
   library(dplyr)

@@ -16,7 +16,7 @@
 # Always runs with -resume: resubmitting after a failure reuses the finished tasks.
 # Expected per batch of ~280 samples: ~1-1.5 h, ~1,250 SBU (limit 12 h for the head job).
 # Before a maintenance window, cap each task at 1 h so they can still start:
-#   scripts/batch.sh submit ... -- -c /gpfs/work4/0/prjs1784/publicdata_osmoadaptation/scripts/pipeline/short_tasks.config
+#   scripts/batch.sh submit ... -- -c /gpfs/work4/0/prjs1784/publicdata_osmoadaptation/scripts/02_pipeline/short_tasks.config
 #SBATCH -p rome
 #SBATCH -c 1
 #SBATCH --mem 8G

@@ -10,8 +10,8 @@
 #   runs.tsv               one row per run accession (a sample can have several)
 #   selection_flow.tsv     sample counts after every filter
 #
-#   Rscript scripts/prepare/select_download_set.R [outdir]
-# Next: Rscript scripts/prepare/ena_batches.R [outdir]
+#   Rscript scripts/01_prepare/select_download_set.R [outdir]
+# Next: Rscript scripts/01_prepare/ena_batches.R [outdir]
 
 suppressPackageStartupMessages({
   library(curatedMetagenomicData)
@@ -113,4 +113,4 @@ print(as.data.frame(sel %>% count(income, name = "samples") %>%
                               countries = n_distinct(country), .groups = "drop"),
                   by = "income")), row.names = FALSE)
 cat(sprintf("\n%d samples, %d run accessions -> %s/\n", nrow(sel), nrow(runs), OUT))
-cat("Next: Rscript scripts/prepare/ena_batches.R", OUT, "\n")
+cat("Next: Rscript scripts/01_prepare/ena_batches.R", OUT, "\n")

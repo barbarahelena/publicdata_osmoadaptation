@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Download one batch of FASTQ files from ENA, resumable and checksum-verified.
 # ena_batches.R copies this file into every batch_NN/ directory as download.sh,
-# next to that batch's manifest.tsv. The pipeline (pipeline/download.sbatch) runs this
-# copy in scripts/pipeline/ instead, with BATCH_DIR pointing at the batch.
+# next to that batch's manifest.tsv. The pipeline (02_pipeline/download.sbatch) runs this
+# copy in scripts/02_pipeline/ instead, with BATCH_DIR pointing at the batch.
 #
 #   ./download.sh [target_dir] [parallel_jobs]
-#   BATCH_DIR=results/cmd_download/batch_03 scripts/pipeline/download_batch.sh [target_dir] [parallel_jobs]
+#   BATCH_DIR=results/cmd_download/batch_03 scripts/02_pipeline/download_batch.sh [target_dir] [parallel_jobs]
 #
 #   BATCH_DIR      directory with manifest.tsv (default: the directory of this script)
 #   target_dir     where the FASTQ files go (default: BATCH_DIR/fastq)

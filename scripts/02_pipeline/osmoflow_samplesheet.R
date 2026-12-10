@@ -2,7 +2,7 @@
 # Write an osmoflow samplesheet for one download batch, from its manifest.tsv and
 # the FASTQ files that were actually downloaded.
 #
-#   Rscript scripts/pipeline/osmoflow_samplesheet.R [batch_dir]   (default results/cmd_download/batch_01)
+#   Rscript scripts/02_pipeline/osmoflow_samplesheet.R [batch_dir]   (default results/cmd_download/batch_01)
 #
 # One row per sequencing run (columns sample,run_accession,fastq_1,fastq_2,fasta);
 # run osmoflow with --perform_runmerging so the runs of a sample are merged.
